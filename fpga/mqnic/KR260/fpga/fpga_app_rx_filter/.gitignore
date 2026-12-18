@@ -1,0 +1,15 @@
+/app/
+/rev/
+/.Xil/
+/defines.v
+/create_project.tcl
+/update_config.tcl
+/run_synth.tcl
+/run_impl.tcl
+/generate_bit.tcl
+/program.tcl
+/fpga.bit
+/fpga.bin
+/fpga.ltx
+/fpga.xsa
+/fpga_utilization*.rpt

@@ -5,7 +5,14 @@
 This design targets the Xilinx KR260 FPGA board.
 
 * FPGA: K26 SoM (xck26-sfvc784-2LV-c)
-* PHY: 10G BASE-R PHY IP core and internal GTH transceiver
+* Ethernet data path on this branch uses the 1 Gb/s RGMII MAC on PL Ethernet PHY2 (J10B).
+
+## Optional RX filter
+
+The [RX filter application](../../../app/rx_filter/README.md) adds four runtime-programmable
+IPv4 five-tuple rules before the RX frame FIFO. Its build directory is
+`fpga_app_rx_filter`. Run `make -C fpga_app_rx_filter synth` from this directory for
+synthesis only. The default `fpga` configuration keeps the application disabled.
 
 ## Quick start for Ubuntu
 
