@@ -50,13 +50,19 @@ dict set params RELEASE_INFO  [format "32'h%08x" $release_info]
 dict set params TDMA_BER_ENABLE "0"
 
 # Structural configuration
+# インターフェースの数
 dict set params IF_COUNT "1"
+# インターフェースごとに割り当てるポート数
 dict set params PORTS_PER_IF "1"
+# インターフェースごとのスケジューラー数
 dict set params SCHED_PER_IF [dict get $params PORTS_PER_IF]
+# 使用する物理ポートを指定するビットマスク（0：自動割り当て）
 dict set params PORT_MASK "0"
 
 # Clock configuration
+# クロック周期の分子
 dict set params CLK_PERIOD_NS_NUM "4"
+# クロック周期の分母
 dict set params CLK_PERIOD_NS_DENOM "1"
 
 # PTP configuration
@@ -67,55 +73,96 @@ dict set params PTP_PEROUT_ENABLE "1"
 dict set params PTP_PEROUT_COUNT "1"
 
 # Queue manager configuration
+# イベントキューマネージャのテーブルサイズ
 dict set params EVENT_QUEUE_OP_TABLE_SIZE "32"
+# 送信キューマネージャのテーブルサイズ
 dict set params TX_QUEUE_OP_TABLE_SIZE "32"
+# 受信キューマネージャのテーブルサイズ
 dict set params RX_QUEUE_OP_TABLE_SIZE "32"
+# 完了キューマネージャのテーブルサイズ
 dict set params CQ_OP_TABLE_SIZE "32"
+# イベントキューのインデックス幅．各インターフェースのイベントキュー数を2^{EQN_WIDTH}個に設定する．
 dict set params EQN_WIDTH "2"
-dict set params TX_QUEUE_INDEX_WIDTH "5"
-dict set params RX_QUEUE_INDEX_WIDTH "5"
+# 送信キューのインデックス幅．各インターフェースの送信キュー数を2^{TX_QUEUE_INDEX_WIDTH}個に設定する．
+dict set params TX_QUEUE_INDEX_WIDTH "2"
+# 受信キューのインデックス幅．各インターフェースの受信キュー数を2^{RX_QUEUE_INDEX_WIDTH}個に設定する．
+dict set params RX_QUEUE_INDEX_WIDTH "2"
+# 完了キューのインデックス幅．各インターフェースの完了キュー数を2^{CQN_WIDTH}個に設定する．
 dict set params CQN_WIDTH [expr max([dict get $params TX_QUEUE_INDEX_WIDTH], [dict get $params RX_QUEUE_INDEX_WIDTH]) + 1]
+# イベントキューのパイプライン段数
 dict set params EQ_PIPELINE "3"
+# 送信キューのパイプライン段数
 dict set params TX_QUEUE_PIPELINE [expr 3 + max([dict get $params TX_QUEUE_INDEX_WIDTH] - 12, 0)]
+# 受信キューのパイプライン段数
 dict set params RX_QUEUE_PIPELINE [expr 3 + max([dict get $params RX_QUEUE_INDEX_WIDTH] - 12, 0)]
+# 完了キューのパイプライン段数
 dict set params CQ_PIPELINE [expr 3 + max([dict get $params CQN_WIDTH] - 12, 0)]
 
 # TX and RX engine configuration
+# 送信エンジンのディスクリプタのテーブルサイズ
 dict set params TX_DESC_TABLE_SIZE "32"
+# 受信エンジンのディスクリプタのテーブルサイズ
 dict set params RX_DESC_TABLE_SIZE "32"
+# RSSの宛先キューテーブルのアドレス幅．RSSの宛先キューテーブルのエントリ数を2^{RX_INDIR_TBL_ADDR_WIDTH}個に設定する．
 dict set params RX_INDIR_TBL_ADDR_WIDTH [expr min([dict get $params RX_QUEUE_INDEX_WIDTH], 8)]
 
 # Scheduler configuration
+# 送信スケジューラーのオペレーションテーブルのサイズ
 dict set params TX_SCHEDULER_OP_TABLE_SIZE [dict get $params TX_DESC_TABLE_SIZE]
+# 送信スケジューラーのパイプライン段数
 dict set params TX_SCHEDULER_PIPELINE [dict get $params TX_QUEUE_PIPELINE]
 dict set params TDMA_INDEX_WIDTH "6"
 
 # Interface configuration
-dict set params PTP_TS_ENABLE "1"
+# PTPタイムスタンプの有効化
+dict set params PTP_TS_ENABLE "0"
+# 送信完了通知のFIFOの深さ
 dict set params TX_CPL_FIFO_DEPTH "32"
+# TXでのTCP/UDPチェックサムオフロードの有効化
 dict set params TX_CHECKSUM_ENABLE "1"
+# RSSの有効化
 dict set params RX_HASH_ENABLE "1"
+# RXでのTCP/UDPチェックサムオフロードの有効化
 dict set params RX_CHECKSUM_ENABLE "1"
-dict set params PFC_ENABLE "1"
+# Priority-based Flow Control(PFC)の有効化
+dict set params PFC_ENABLE "0"
+# Link-level Flow Control(LFC)の有効化
 dict set params LFC_ENABLE [dict get $params PFC_ENABLE]
+# 最小フレーム長に満たないフレームにパディングするかどうかの設定
 dict set params ENABLE_PADDING "1"
+# Deficit Idle Count（DIC）の有効化
 dict set params ENABLE_DIC "1"
+# フレーム長の最小値（64BはEthernetの最小フレーム長）
 dict set params MIN_FRAME_LENGTH "64"
+# 送信パケットを一時的に保持するFIFOの容量
 dict set params TX_FIFO_DEPTH "32768"
+# 受信パケットを一時的に保持するFIFOの容量
 dict set params RX_FIFO_DEPTH "65536"
+# TXの最大フレーム長（MTU）
 dict set params MAX_TX_SIZE "9214"
+# RXの最大フレーム長（MTU）
 dict set params MAX_RX_SIZE "9214"
+# TXのRAMサイズ（DMAバッファとして使用するRAMの容量）
 dict set params TX_RAM_SIZE "32768"
+# RXのRAMサイズ（DMAバッファとして使用するRAMの容量）
 dict set params RX_RAM_SIZE "32768"
 
 # Application block configuration
+# アプリケーションID
 dict set params APP_ID "32'h00000000"
+# アプリケーション回路（独自回路）の有効化
 dict set params APP_ENABLE "0"
+# アプリケーション回路から，NICの制御レジスタへのアクセスを有効化
 dict set params APP_CTRL_ENABLE "1"
+# アプリケーション回路から，CorundumのDMA機能へのアクセスを有効化
 dict set params APP_DMA_ENABLE "1"
+# アプリケーション回路への最小遅延非同期ストリーミング接続を有効化
 dict set params APP_AXIS_DIRECT_ENABLE "1"
+# アプリケーション回路への低遅延同期ストリーミング接続を有効化
 dict set params APP_AXIS_SYNC_ENABLE "1"
+# アプリケーション回路へのインターフェースレベルのストリーミング接続の有効化
 dict set params APP_AXIS_IF_ENABLE "1"
+# 統計収集サブシステムへのアプリケーションセクションの接続を有効化
 dict set params APP_STAT_ENABLE "1"
 
 # AXI DMA interface configuration
@@ -137,6 +184,7 @@ dict set params RAM_PIPELINE "2"
 #       pin) yields 256 for the maximum burst length, instead of 16, which is
 #       the actually supported length (due to ZynqMP using AXI3 internally).
 #dict set params AXI_DMA_MAX_BURST_LEN [get_property CONFIG.MAX_BURST_LENGTH $s_axi_dma]
+# 1回のバースト転送の最大ビート数
 dict set params AXI_DMA_MAX_BURST_LEN "16"
 
 # AXI lite interface configuration (control)
