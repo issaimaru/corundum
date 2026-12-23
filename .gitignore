@@ -4,6 +4,12 @@
 *.vvp
 *.kate-swp
 
+# Keep board build inputs and archived revisions
+/fpga/mqnic/*/fpga*/fpga*/*
+!/fpga/mqnic/*/fpga*/fpga*/Makefile
+!/fpga/mqnic/*/fpga*/fpga*/config.tcl
+!/fpga/mqnic/*/fpga*/fpga*/rev/
+
 .*
 !.gitignore
 
