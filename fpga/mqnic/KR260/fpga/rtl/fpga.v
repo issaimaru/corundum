@@ -141,15 +141,23 @@ module fpga #
 )
 (
     /*
-     * Clock: 125MHz LVDS
-     */
-    input  wire         clk_125mhz_p,
-    input  wire         clk_125mhz_n,
-
-    /*
      * GPIO
      */
     output wire [1:0]   led,
+
+`ifdef KR260_RJ45
+    // PL Ethernet 2 (J10B)
+    input  wire         clk_25mhz,
+    input  wire         rgmii_rx_clk,
+    input  wire [3:0]   rgmii_rxd,
+    input  wire         rgmii_rx_ctl,
+    output wire         rgmii_tx_clk,
+    output wire [3:0]   rgmii_txd,
+    output wire         rgmii_tx_ctl,
+    output wire         rgmii_reset_n,
+    output wire         rgmii_mdc,
+    inout  wire         rgmii_mdio
+`else
     output wire [1:0]   sfp_led,
 
     /*
@@ -168,6 +176,7 @@ module fpga #
     input  wire         sfp_mod_abs,
     inout  wire         sfp_i2c_scl,
     inout  wire         sfp_i2c_sda
+`endif
 );
 
 // PTP configuration
@@ -192,14 +201,38 @@ parameter AXIS_ETH_RX_USER_WIDTH = (PTP_TS_ENABLE ? PTP_TS_WIDTH : 0) + 1;
 // Clock and reset
 wire zynq_pl_clk;
 wire zynq_pl_reset;
+wire ptp_clk;
+wire ptp_rst;
+wire clk_125mhz_int;
+wire rst_125mhz_int;
 
+`ifdef KR260_RJ45
+wire phy_rx_clk;
+wire phy_rx_rst;
+
+kr260_rj45_clock rj45_clock_inst (
+    .clk_25mhz(clk_25mhz),
+    .rst(zynq_pl_reset),
+    .rgmii_rx_clk(rgmii_rx_clk),
+    .clk_125mhz(clk_125mhz_int),
+    .rst_125mhz(rst_125mhz_int),
+    .ptp_clk(ptp_clk),
+    .ptp_rst(ptp_rst),
+    .rx_clk(phy_rx_clk),
+    .rx_rst(phy_rx_rst),
+    .rgmii_tx_clk(rgmii_tx_clk),
+    .rgmii_reset_n(rgmii_reset_n)
+);
+
+// No traffic or management transactions during clock bring-up.
+assign rgmii_txd = 4'd0;
+assign rgmii_tx_ctl = 1'b0;
+assign rgmii_mdc = 1'b0;
+assign rgmii_mdio = 1'bz;
+`else
 wire clk_156mhz_int;
 
 wire clk_125mhz_mmcm_out;
-
-// Internal 125 MHz clock
-wire clk_125mhz_int;
-wire rst_125mhz_int;
 
 wire mmcm_rst = zynq_pl_reset;
 wire mmcm_locked;
@@ -314,6 +347,7 @@ sync_signal_inst (
 
 assign sfp_i2c_scl = sfp_i2c_scl_t_reg ? 1'bz : sfp_i2c_scl_o_reg;
 assign sfp_i2c_sda = sfp_i2c_sda_t_reg ? 1'bz : sfp_i2c_sda_o_reg;
+`endif
 
 // Zynq AXI MM
 wire [IRQ_COUNT-1:0]                 irq;
@@ -502,6 +536,7 @@ zynq_ps zynq_ps_inst (
     .s_axi_dma_wvalid(axi_wvalid)
 );
 
+`ifndef KR260_RJ45
 // XGMII 10G PHY
 wire                         sfp_tx_clk_int;
 wire                         sfp_tx_rst_int;
@@ -633,16 +668,12 @@ sfp_phy_quad_inst (
     .phy_1_cfg_rx_prbs31_enable(sfp_cfg_rx_prbs31_enable_int)
 );
 
-wire ptp_clk;
-wire ptp_rst;
-wire ptp_sample_clk;
-
 assign ptp_clk = sfp_mgt_refclk_bufg;
 assign ptp_rst = sfp_rst;
-assign ptp_sample_clk = clk_125mhz_int;
 
 assign sfp_led[0] = sfp_rx_status;
 assign sfp_led[1] = 1'b0;
+`endif
 
 fpga_core #(
     // FW and board IDs
@@ -793,13 +824,13 @@ core_inst (
      */
     .ptp_clk(ptp_clk),
     .ptp_rst(ptp_rst),
-    .ptp_sample_clk(ptp_sample_clk),
+    .ptp_sample_clk(clk_125mhz_int),
 
     /*
      * GPIO
      */
     .led(led),
-    // .sfp_led(sfp_led),
+    .sfp_led(),
 
     /*
      * Interrupt outputs
@@ -891,6 +922,12 @@ core_inst (
     .s_axil_app_ctrl_rvalid(axil_app_ctrl_rvalid),
     .s_axil_app_ctrl_rready(axil_app_ctrl_rready),
 
+`ifdef KR260_RJ45
+    .phy_tx_clk(clk_125mhz_int),
+    .phy_tx_rst(rst_125mhz_int),
+    .phy_rx_clk(phy_rx_clk),
+    .phy_rx_rst(phy_rx_rst)
+`else
     /*
      * Ethernet: SFP+
      */
@@ -926,6 +963,7 @@ core_inst (
     .sfp_drp_we(sfp_drp_we),
     .sfp_drp_do(sfp_drp_do),
     .sfp_drp_rdy(sfp_drp_rdy)
+`endif
 );
 
 endmodule

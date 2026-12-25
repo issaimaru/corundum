@@ -262,6 +262,12 @@ module fpga_core #
     output wire                                 s_axil_app_ctrl_rvalid,
     input  wire                                 s_axil_app_ctrl_rready,
 
+`ifdef KR260_RJ45
+    input  wire                                 phy_tx_clk,
+    input  wire                                 phy_tx_rst,
+    input  wire                                 phy_rx_clk,
+    input  wire                                 phy_rx_rst
+`else
     /*
      * Ethernet: SFP+
      */
@@ -297,6 +303,7 @@ module fpga_core #
     output wire                                 sfp_drp_we,
     input  wire [15:0]                          sfp_drp_do,
     input  wire                                 sfp_drp_rdy
+`endif
 );
 
 parameter PORT_COUNT = IF_COUNT*PORTS_PER_IF;
@@ -304,10 +311,17 @@ parameter PORT_COUNT = IF_COUNT*PORTS_PER_IF;
 parameter AXIL_IF_CTRL_ADDR_WIDTH = AXIL_CTRL_ADDR_WIDTH-$clog2(IF_COUNT);
 parameter AXIL_CSR_ADDR_WIDTH = AXIL_IF_CTRL_ADDR_WIDTH-5-$clog2((SCHED_PER_IF+4+7)/8);
 
+`ifdef KR260_RJ45
+// End the register list before the SFP+ I2C, GPIO and DRP blocks.
+localparam RB_BASE_ADDR = 16'h0000;
+localparam BER_ENABLE = 0;
+`else
 localparam RB_BASE_ADDR = 16'h1000;
+localparam BER_ENABLE = TDMA_BER_ENABLE;
 localparam RBB = RB_BASE_ADDR & {AXIL_CTRL_ADDR_WIDTH{1'b1}};
 
 localparam RB_DRP_SFP_BASE = RB_BASE_ADDR + 16'h20;
+`endif
 
 initial begin
     if (PORT_COUNT > 1) begin
@@ -366,6 +380,13 @@ wire [AXIL_CTRL_DATA_WIDTH-1:0]  ctrl_reg_rd_data;
 wire                             ctrl_reg_rd_wait;
 wire                             ctrl_reg_rd_ack;
 
+`ifdef KR260_RJ45
+assign ctrl_reg_wr_wait = 1'b0;
+assign ctrl_reg_wr_ack = 1'b0;
+assign ctrl_reg_rd_data = 0;
+assign ctrl_reg_rd_wait = 1'b0;
+assign ctrl_reg_rd_ack = 1'b0;
+`else
 wire sfp_drp_reg_wr_wait;
 wire sfp_drp_reg_wr_ack;
 wire [AXIL_CTRL_DATA_WIDTH-1:0] sfp_drp_reg_rd_data;
@@ -509,7 +530,7 @@ sfp_rb_drp_inst (
 
 generate
 
-if (TDMA_BER_ENABLE) begin
+if (BER_ENABLE) begin
 
     // BER tester
     tdma_ber #(
@@ -567,6 +588,7 @@ end else begin
 end
 
 endgenerate
+`endif
 
 assign led[0] = 0;
 assign led[1] = ptp_pps_str;
@@ -620,6 +642,27 @@ wire [PORT_COUNT*8-1:0]                       eth_rx_pfc_en;
 wire [PORT_COUNT*8-1:0]                       eth_rx_pfc_req;
 wire [PORT_COUNT*8-1:0]                       eth_rx_pfc_ack;
 
+`ifdef KR260_RJ45
+// Expose the live port clocks to mqnic's frequency counters. Keep carrier
+// down and the streams quiescent until the 1G MAC is connected.
+assign eth_tx_clk = phy_tx_clk;
+assign eth_tx_rst = phy_tx_rst;
+assign eth_rx_clk = phy_rx_clk;
+assign eth_rx_rst = phy_rx_rst;
+assign eth_tx_status = 1'b0;
+assign eth_rx_status = 1'b0;
+assign axis_eth_tx_tready = 1'b0;
+assign axis_eth_tx_ptp_ts = 0;
+assign axis_eth_tx_ptp_ts_tag = 0;
+assign axis_eth_tx_ptp_ts_valid = 1'b0;
+assign axis_eth_rx_tdata = 0;
+assign axis_eth_rx_tkeep = 0;
+assign axis_eth_rx_tvalid = 1'b0;
+assign axis_eth_rx_tlast = 1'b0;
+assign axis_eth_rx_tuser = 0;
+assign eth_rx_lfc_req = 1'b0;
+assign eth_rx_pfc_req = 0;
+`else
 wire [PORT_COUNT-1:0]                   port_xgmii_tx_clk;
 wire [PORT_COUNT-1:0]                   port_xgmii_tx_rst;
 wire [PORT_COUNT*XGMII_DATA_WIDTH-1:0]  port_xgmii_txd;
@@ -837,6 +880,7 @@ generate
     end
 
 endgenerate
+`endif
 
 mqnic_core_axi #(
     // FW and board IDs
@@ -954,7 +998,7 @@ mqnic_core_axi #(
     .AXIL_CTRL_STRB_WIDTH(AXIL_CTRL_STRB_WIDTH),
     .AXIL_IF_CTRL_ADDR_WIDTH(AXIL_IF_CTRL_ADDR_WIDTH),
     .AXIL_CSR_ADDR_WIDTH(AXIL_CSR_ADDR_WIDTH),
-    .AXIL_CSR_PASSTHROUGH_ENABLE(TDMA_BER_ENABLE),
+    .AXIL_CSR_PASSTHROUGH_ENABLE(BER_ENABLE),
     .RB_NEXT_PTR(RB_BASE_ADDR),
 
     // AXI lite interface configuration (application control)
