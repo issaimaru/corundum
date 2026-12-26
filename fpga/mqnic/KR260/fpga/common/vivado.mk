@@ -67,7 +67,7 @@ vivado: $(PROJECT).xpr
 	vivado $(PROJECT).xpr
 
 tmpclean::
-	-rm -rf *.log *.jou *.cache *.gen *.hbs *.hw *.ip_user_files *.runs *.xpr *.html *.xml *.sim *.srcs *.str .Xil
+	-rm -rf *.log *.jou *.cache *.gen *.hbs *.hw *.ip_user_files *.runs *.xpr *.html *.xml *.sim *.srcs *.str .Xil defines.v
 	-rm -rf create_project.tcl update_config.tcl run_synth.tcl run_impl.tcl generate_bit.tcl
 
 clean:: tmpclean
@@ -82,10 +82,14 @@ distclean:: clean
 ###################################################################
 
 # Vivado project file
+# Vivado resolves "." to the project directory containing defines.v.
 create_project.tcl: Makefile ../common/vivado.mk $(XCI_FILES_REL) $(IP_TCL_FILES_REL)
+	rm -rf defines.v
+	touch defines.v
+	for x in $(DEFS); do echo '`define' $$x >> defines.v; done
 	echo "create_project -force -part $(FPGA_PART) $(PROJECT)" > $@
-	echo "set_property verilog_define {$(DEFS)} [get_filesets sources_1]" >> $@
-	echo "add_files -fileset sources_1 $(SYN_FILES_REL)" >> $@
+	echo "add_files -fileset sources_1 defines.v $(SYN_FILES_REL)" >> $@
+	echo "set_property include_dirs . [get_filesets sources_1]" >> $@
 	echo "set_property top $(FPGA_TOP) [current_fileset]" >> $@
 	echo "add_files -fileset constrs_1 $(XDC_FILES_REL)" >> $@
 	for x in $(XCI_FILES_REL); do echo "import_ip $$x" >> $@; done
