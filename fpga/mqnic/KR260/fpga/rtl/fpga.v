@@ -141,6 +141,12 @@ module fpga #
 )
 (
     /*
+     * Clock: 125MHz LVDS
+     */
+    input  wire         clk_125mhz_p,
+    input  wire         clk_125mhz_n,
+    
+    /*
      * GPIO
      */
     output wire [1:0]   led,

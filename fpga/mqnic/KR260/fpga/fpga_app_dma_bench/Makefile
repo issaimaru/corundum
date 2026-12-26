@@ -6,9 +6,9 @@ FPGA_PART = xck26-sfvc784-2LV-c
 FPGA_TOP = fpga
 FPGA_ARCH = zynquplus
 
-# Ethernet port (edit here to switch ports between builds)
-# sfp  = SFP+ 10GBASE-R
-# rj45 = J10B / PHY2, clock and reset only
+# Ethernet port
+# sfp  = SFP+ Port
+# rj45 = RJ45 Port
 ETH_PORT ?= sfp
 
 # Files for synthesis
@@ -122,7 +122,7 @@ IP_TCL_FILES = ip/zynq_ps.tcl
 # Configuration
 CONFIG_TCL_FILES = ./config.tcl
 
-# The FIFO and PTP constraint scripts query these clocks when sourced.
+# SFP+ or RJ45 port files
 ifeq ($(ETH_PORT),rj45)
 override DEFS += KR260_RJ45
 SYN_FILES += rtl/kr260_rj45_clock.v

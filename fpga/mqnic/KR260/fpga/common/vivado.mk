@@ -82,12 +82,12 @@ distclean:: clean
 ###################################################################
 
 # Vivado project file
-create_project.tcl: Makefile ../common/vivado.mk $(XCI_FILES_REL) $(IP_TCL_FILES_REL)
+create_project.tcl: Makefile $(XCI_FILES_REL) $(IP_TCL_FILES_REL)
 	rm -rf defines.v
 	touch defines.v
 	for x in $(DEFS); do echo '`define' $$x >> defines.v; done
 	echo "create_project -force -part $(FPGA_PART) $(PROJECT)" > $@
-	echo "add_files -fileset sources_1 defines.v $(SYN_FILES_REL)" >> $@
+	echo "add_files -fileset sources_1 defines.v $(SYN_FILES_REL)" >> $@ 	
 	echo "set_property IS_GLOBAL_INCLUDE true [get_files defines.v]" >> $@
 	echo "set_property top $(FPGA_TOP) [current_fileset]" >> $@
 	echo "add_files -fileset constrs_1 $(XDC_FILES_REL)" >> $@
