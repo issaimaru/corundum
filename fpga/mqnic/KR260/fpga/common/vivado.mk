@@ -34,6 +34,9 @@
 .PRECIOUS: %.xpr %.bit %.bin %.mcs %.prm
 .SECONDARY:
 
+CONFIG ?= config.mk
+-include ../$(CONFIG)
+
 FPGA_TOP ?= fpga
 PROJECT ?= $(FPGA_TOP)
 
@@ -65,7 +68,7 @@ vivado: $(PROJECT).xpr
 
 tmpclean::
 	-rm -rf *.log *.jou *.cache *.gen *.hbs *.hw *.ip_user_files *.runs *.xpr *.html *.xml *.sim *.srcs *.str .Xil defines.v
-	-rm -rf create_project.tcl update_config.tcl run_synth.tcl run_impl.tcl generate_bit.tcl .eth_port
+	-rm -rf create_project.tcl update_config.tcl run_synth.tcl run_impl.tcl generate_bit.tcl
 
 clean:: tmpclean
 	-rm -rf *.bit *.bin *.ltx *.xsa program.tcl generate_mcs.tcl *.mcs *.prm flash.tcl
@@ -78,19 +81,14 @@ distclean:: clean
 # Target implementations
 ###################################################################
 
-# A command-line port change has no file timestamp. Recreate the project
-# on each transition, including a switch back to an earlier selection.
-ifneq ($(ETH_PORT),$(file <.eth_port))
-.PHONY: port_changed
-create_project.tcl: port_changed
-endif
-
 # Vivado project file
-create_project.tcl: $(MAKEFILE_LIST) $(XCI_FILES_REL) $(IP_TCL_FILES_REL)
-	@: > .eth_port
+create_project.tcl: Makefile $(XCI_FILES_REL) $(IP_TCL_FILES_REL)
+	rm -rf defines.v
+	touch defines.v
+	for x in $(DEFS); do echo '`define' $$x >> defines.v; done
 	echo "create_project -force -part $(FPGA_PART) $(PROJECT)" > $@
-	echo "set_property verilog_define {$(DEFS)} [get_filesets sources_1]" >> $@
-	echo "add_files -fileset sources_1 $(SYN_FILES_REL)" >> $@
+	echo "add_files -fileset sources_1 defines.v $(SYN_FILES_REL)" >> $@
+	echo "set_property include_dirs [list [pwd]] [get_filesets sources_1]" >> $@
 	echo "set_property top $(FPGA_TOP) [current_fileset]" >> $@
 	echo "add_files -fileset constrs_1 $(XDC_FILES_REL)" >> $@
 	for x in $(XCI_FILES_REL); do echo "import_ip $$x" >> $@; done
@@ -102,9 +100,7 @@ update_config.tcl: $(CONFIG_TCL_FILES_REL) $(SYN_FILES_REL) $(INC_FILES_REL) $(X
 	for x in $(CONFIG_TCL_FILES_REL); do echo "source $$x" >> $@; done
 
 $(PROJECT).xpr: create_project.tcl update_config.tcl
-	@: > .eth_port
-	vivado -nojournal -nolog -mode batch -source $(if $(filter create_project.tcl,$?),create_project.tcl,update_config.tcl)
-	@echo "$(ETH_PORT)" > .eth_port
+	vivado -nojournal -nolog -mode batch $(foreach x,$?,-source $x)
 
 # synthesis run
 $(PROJECT).runs/synth_1/$(PROJECT).dcp: create_project.tcl update_config.tcl $(SYN_FILES_REL) $(INC_FILES_REL) $(XDC_FILES_REL) | $(PROJECT).xpr
