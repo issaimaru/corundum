@@ -34,13 +34,6 @@
 .PRECIOUS: %.xpr %.bit %.bin %.mcs %.prm
 .SECONDARY:
 
-# Apply any local overrides before selecting the KR260 sources and pins.
-CONFIG ?= config.mk
-ifneq ($(realpath ../$(CONFIG)),$(realpath ../config.mk))
--include ../$(CONFIG)
-endif
-include ../config.mk
-
 FPGA_TOP ?= fpga
 PROJECT ?= $(FPGA_TOP)
 
