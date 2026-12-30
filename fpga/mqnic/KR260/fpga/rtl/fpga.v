@@ -158,7 +158,10 @@ module fpga #
      * GPIO
      */
     output wire [1:0]   led,
+`ifndef KR260_RJ45
     output wire [1:0]   sfp_led,
+`endif
+    output wire         fan_en,
 
     /*
      * Ethernet

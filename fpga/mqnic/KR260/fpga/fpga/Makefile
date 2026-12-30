@@ -192,5 +192,20 @@ $(APP_DIR)/overlay.dtbo: ../ps/overlay.dtsi
 .PHONY: app
 app: $(APP_DIR)/$(FPGA_TOP).bin $(APP_DIR)/shell.json $(APP_DIR)/overlay.dtbo
 
+# KR260への転送
+KR260_USER ?= ubuntu
+KR260_IP ?= issaimaru-kria.noodlefish-solfege.ts.net
+KR260_SSH_DEST = $(KR260_USER)@$(KR260_IP)
+APP_NAME = Corundum-RGMII-opt
+# /lib/firmware/xilinx/
+.PHONY: scp
+scp:
+	scp -r $(APP_DIR) $(KR260_SSH_DEST):~/
+	ssh -t $(KR260_SSH_DEST) '\
+		sudo -v && \
+		sudo mkdir -p /lib/firmware/xilinx/$(APP_NAME) && \
+		sudo cp ~/$(APP_DIR)/* /lib/firmware/xilinx/$(APP_NAME)/ && \
+		sudo xmutil listapps'
+
 clean::
 	-rm -rf $(APP_DIR)
