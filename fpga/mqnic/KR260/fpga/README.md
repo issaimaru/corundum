@@ -5,7 +5,8 @@
 This design targets the Xilinx KR260 FPGA board.
 
 * FPGA: K26 SoM (xck26-sfvc784-2LV-c)
-* PHY: 10G BASE-R PHY IP core and internal GTH transceiver
+* PHY (if SFP+): 10G BASE-R PHY IP core and internal GTH transceiver
+* PHY (if RJ45): DP83867IR PHY chip
 
 ## Quick start for Ubuntu
 

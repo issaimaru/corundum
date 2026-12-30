@@ -38,8 +38,13 @@ module fpga_core #
     parameter CLK_PERIOD_NS_DENOM = 1,
 
     // PTP configuration
+`ifdef KR260_RJ45
+    parameter PTP_CLK_PERIOD_NS_NUM = 8,
+    parameter PTP_CLK_PERIOD_NS_DENOM = 1,
+`else
     parameter PTP_CLK_PERIOD_NS_NUM = 32,
     parameter PTP_CLK_PERIOD_NS_DENOM = 5,
+`endif
     parameter PTP_TS_WIDTH = 96,
     parameter PTP_CLOCK_PIPELINE = 0,
     parameter PTP_CLOCK_CDC_PIPELINE = 0,
@@ -74,13 +79,21 @@ module fpga_core #
     parameter TDMA_INDEX_WIDTH = 6,
 
     // Interface configuration
+`ifdef KR260_RJ45
+    parameter PTP_TS_ENABLE = 0,
+`else
     parameter PTP_TS_ENABLE = 1,
+`endif
     parameter TX_CPL_FIFO_DEPTH = 32,
     parameter TX_TAG_WIDTH = 16,
     parameter TX_CHECKSUM_ENABLE = 1,
     parameter RX_HASH_ENABLE = 1,
     parameter RX_CHECKSUM_ENABLE = 1,
+`ifdef KR260_RJ45
+    parameter PFC_ENABLE = 0,
+`else
     parameter PFC_ENABLE = 1,
+`endif
     parameter LFC_ENABLE = PFC_ENABLE,
     parameter ENABLE_PADDING = 1,
     parameter ENABLE_DIC = 1,
@@ -131,11 +144,18 @@ module fpga_core #
     parameter AXIL_APP_CTRL_STRB_WIDTH = (AXIL_APP_CTRL_DATA_WIDTH/8),
 
     // Ethernet interface configuration
+`ifdef KR260_RJ45
+    parameter AXIS_ETH_DATA_WIDTH = 8,
+    parameter AXIS_ETH_KEEP_WIDTH = AXIS_ETH_DATA_WIDTH/8,
+    // SFP+の場合と同様のデータ幅を使用するために、AXIS_ETH_SYNC_DATA_WIDTHをSFP+と同じ64に設定
+    parameter AXIS_ETH_SYNC_DATA_WIDTH = 64,
+`else
     parameter XGMII_DATA_WIDTH = 64,
     parameter XGMII_CTRL_WIDTH = XGMII_DATA_WIDTH/8,
     parameter AXIS_ETH_DATA_WIDTH = XGMII_DATA_WIDTH,
     parameter AXIS_ETH_KEEP_WIDTH = AXIS_ETH_DATA_WIDTH/8,
     parameter AXIS_ETH_SYNC_DATA_WIDTH = AXIS_ETH_DATA_WIDTH,
+`endif
     parameter AXIS_ETH_TX_USER_WIDTH = TX_TAG_WIDTH + 1,
     parameter AXIS_ETH_RX_USER_WIDTH = (PTP_TS_ENABLE ? PTP_TS_WIDTH : 0) + 1,
     parameter AXIS_ETH_TX_PIPELINE = 0,
@@ -263,6 +283,23 @@ module fpga_core #
     input  wire                                 s_axil_app_ctrl_rready,
 
     /*
+     * Ethernet
+     */
+`ifdef KR260_RJ45
+    /*
+     * Ethernet: RJ45
+     */
+    input  wire                                 clk_125mhz,
+    input  wire                                 rst_125mhz,
+    input  wire                                 phy_link_up,
+    input  wire                                 rgmii_rx_clk,
+    input  wire [3:0]                           rgmii_rxd,
+    input  wire                                 rgmii_rx_ctl,
+    output wire                                 rgmii_tx_clk,
+    output wire [3:0]                           rgmii_txd,
+    output wire                                 rgmii_tx_ctl
+`else
+    /*
      * Ethernet: SFP+
      */
     input  wire                                 sfp_tx_clk,
@@ -297,6 +334,7 @@ module fpga_core #
     output wire                                 sfp_drp_we,
     input  wire [15:0]                          sfp_drp_do,
     input  wire                                 sfp_drp_rdy
+`endif
 );
 
 parameter PORT_COUNT = IF_COUNT*PORTS_PER_IF;
@@ -304,10 +342,14 @@ parameter PORT_COUNT = IF_COUNT*PORTS_PER_IF;
 parameter AXIL_IF_CTRL_ADDR_WIDTH = AXIL_CTRL_ADDR_WIDTH-$clog2(IF_COUNT);
 parameter AXIL_CSR_ADDR_WIDTH = AXIL_IF_CTRL_ADDR_WIDTH-5-$clog2((SCHED_PER_IF+4+7)/8);
 
+`ifdef KR260_RJ45
+localparam RB_BASE_ADDR = 16'h0000;
+`else
 localparam RB_BASE_ADDR = 16'h1000;
 localparam RBB = RB_BASE_ADDR & {AXIL_CTRL_ADDR_WIDTH{1'b1}};
 
 localparam RB_DRP_SFP_BASE = RB_BASE_ADDR + 16'h20;
+`endif
 
 initial begin
     if (PORT_COUNT > 1) begin
@@ -315,6 +357,13 @@ initial begin
         $finish;
     end
 end
+
+`ifdef KR260_RJ45
+    if (PTP_TS_ENABLE || PFC_ENABLE) begin
+        $error("Error: eth_mac_1g_rgmii does not support PTP timestamping and PFC (instance %m)");
+        $finish;
+    end
+`endif
 
 // AXI lite connections
 wire [AXIL_CSR_ADDR_WIDTH-1:0]   axil_csr_awaddr;
@@ -366,6 +415,14 @@ wire [AXIL_CTRL_DATA_WIDTH-1:0]  ctrl_reg_rd_data;
 wire                             ctrl_reg_rd_wait;
 wire                             ctrl_reg_rd_ack;
 
+`ifdef KR260_RJ45
+// RJ45の場合は， DRPやI2Cの制御が不要なため、制御レジスタの信号を固定値に設定
+assign ctrl_reg_wr_wait = 1'b0;
+assign ctrl_reg_wr_ack = 1'b0;
+assign ctrl_reg_rd_data = 0;
+assign ctrl_reg_rd_wait = 1'b0;
+assign ctrl_reg_rd_ack = 1'b0;
+`else
 wire sfp_drp_reg_wr_wait;
 wire sfp_drp_reg_wr_ack;
 wire [AXIL_CTRL_DATA_WIDTH-1:0] sfp_drp_reg_rd_data;
@@ -567,8 +624,13 @@ end else begin
 end
 
 endgenerate
+`endif
 
+`ifdef KR260_RJ45
+assign led[0] = phy_link_up;
+`else
 assign led[0] = 0;
+`endif
 assign led[1] = ptp_pps_str;
 
 assign sfp_led = 0;
@@ -619,6 +681,80 @@ wire [PORT_COUNT-1:0]                         eth_rx_lfc_ack;
 wire [PORT_COUNT*8-1:0]                       eth_rx_pfc_en;
 wire [PORT_COUNT*8-1:0]                       eth_rx_pfc_req;
 wire [PORT_COUNT*8-1:0]                       eth_rx_pfc_ack;
+
+`ifdef KR260_RJ45
+// phy_link_upはclk_125mhz_intに同期した信号
+// ethernetの受信処理はeth_rx_clkで動作する
+// phy_link_upをeth_rx_clkに同期させるために、2段のフリップフロップで同期を行う
+// メタステーブル対策
+(* ASYNC_REG = "TRUE" *) reg [1:0] rx_link_sync = 2'b00;
+
+always @(posedge eth_rx_clk) begin
+    rx_link_sync <= {rx_link_sync[0], phy_link_up};
+end
+
+assign eth_tx_status = phy_link_up;
+assign eth_rx_status = rx_link_sync[1];
+
+// eth_mac_1g_rgmiiはPTPに対応していない
+assign axis_eth_tx_ptp_ts = 0;
+assign axis_eth_tx_ptp_ts_tag = 0;
+assign axis_eth_tx_ptp_ts_valid = 1'b0;
+// tkeepは常に1ポートかつ1ビット幅
+assign axis_eth_rx_tkeep = 1'b1;
+// eth_mac_1g_rgmiiはlfcやpfcに対応していない
+assign eth_rx_lfc_req = 1'b0;
+assign eth_rx_pfc_req = 0;
+
+eth_mac_1g_rgmii #(
+    .TARGET("XILINX"),
+    .IODDR_STYLE("IODDR"),
+    .CLOCK_INPUT_STYLE("BUFG"),
+    .USE_CLK90("FALSE"),
+    .ENABLE_PADDING(ENABLE_PADDING),
+    .MIN_FRAME_LENGTH(MIN_FRAME_LENGTH)
+)
+eth_mac_inst (
+    .gtx_clk(clk_125mhz),
+    .gtx_clk90(1'b0),
+    .gtx_rst(rst_125mhz),
+    .tx_clk(eth_tx_clk),
+    .tx_rst(eth_tx_rst),
+    .rx_clk(eth_rx_clk),
+    .rx_rst(eth_rx_rst),
+
+    // https://docs.corundum.io/en/latest/modules/mqnic_core.html
+    // Chapter 8.6
+    .tx_axis_tdata(axis_eth_tx_tdata),
+    .tx_axis_tvalid(axis_eth_tx_tvalid),
+    .tx_axis_tready(axis_eth_tx_tready),
+    .tx_axis_tlast(axis_eth_tx_tlast),
+    // bad frameビットだけ
+    .tx_axis_tuser(axis_eth_tx_tuser[0]),
+
+    .rx_axis_tdata(axis_eth_rx_tdata),
+    .rx_axis_tvalid(axis_eth_rx_tvalid),
+    .rx_axis_tlast(axis_eth_rx_tlast),
+    .rx_axis_tuser(axis_eth_rx_tuser),
+
+    .rgmii_rx_clk(rgmii_rx_clk),
+    .rgmii_rxd(rgmii_rxd),
+    .rgmii_rx_ctl(rgmii_rx_ctl),
+    .rgmii_tx_clk(rgmii_tx_clk),
+    .rgmii_txd(rgmii_txd),
+    .rgmii_tx_ctl(rgmii_tx_ctl),
+
+    .tx_error_underflow(),
+    .rx_error_bad_frame(),
+    .rx_error_bad_fcs(),
+    .speed(),
+
+    // Inter-Frame Gap
+    .cfg_ifg(8'd12),
+    .cfg_tx_enable(eth_tx_enable),
+    .cfg_rx_enable(eth_rx_enable && eth_rx_status)
+);
+`else
 
 wire [PORT_COUNT-1:0]                   port_xgmii_tx_clk;
 wire [PORT_COUNT-1:0]                   port_xgmii_tx_rst;
@@ -837,6 +973,7 @@ generate
     end
 
 endgenerate
+`endif
 
 mqnic_core_axi #(
     // FW and board IDs

@@ -69,12 +69,20 @@ module fpga #
     parameter TDMA_INDEX_WIDTH = 6,
 
     // Interface configuration
+`ifdef KR260_RJ45
+    parameter PTP_TS_ENABLE = 0,
+`else
     parameter PTP_TS_ENABLE = 1,
+`endif
     parameter TX_CPL_FIFO_DEPTH = 32,
     parameter TX_CHECKSUM_ENABLE = 1,
     parameter RX_HASH_ENABLE = 1,
     parameter RX_CHECKSUM_ENABLE = 1,
+`ifdef KR260_RJ45
+    parameter PFC_ENABLE = 0,
+`else
     parameter PFC_ENABLE = 1,
+`endif
     parameter LFC_ENABLE = PFC_ENABLE,
     parameter ENABLE_PADDING = 1,
     parameter ENABLE_DIC = 1,
@@ -153,6 +161,26 @@ module fpga #
     output wire [1:0]   sfp_led,
 
     /*
+     * Ethernet
+     */
+`ifdef KR260_RJ45
+
+    /*
+     * Ethernet: RJ45
+     */
+    input  wire         clk_25mhz,
+    input  wire         rgmii_rx_clk,
+    input  wire [3:0]   rgmii_rxd,
+    input  wire         rgmii_rx_ctl,
+    output wire         rgmii_tx_clk,
+    output wire [3:0]   rgmii_txd,
+    output wire         rgmii_tx_ctl,
+    output wire         rgmii_reset_n,
+    output wire         rgmii_mdc,
+    inout  wire         rgmii_mdio
+`else
+
+    /*
      * Ethernet: SFP+
      */
     input  wire         sfp_rx_p,
@@ -168,11 +196,17 @@ module fpga #
     input  wire         sfp_mod_abs,
     inout  wire         sfp_i2c_scl,
     inout  wire         sfp_i2c_sda
+`endif
 );
 
 // PTP configuration
+`ifdef KR260_RJ45
+parameter PTP_CLK_PERIOD_NS_NUM = 8;
+parameter PTP_CLK_PERIOD_NS_DENOM = 1;
+`else
 parameter PTP_CLK_PERIOD_NS_NUM = 32;
 parameter PTP_CLK_PERIOD_NS_DENOM = 5;
+`endif
 parameter PTP_TS_WIDTH = 96;
 parameter IF_PTP_PERIOD_NS = 6'h6;
 parameter IF_PTP_PERIOD_FNS = 16'h6666;
@@ -181,101 +215,235 @@ parameter IF_PTP_PERIOD_FNS = 16'h6666;
 parameter TX_TAG_WIDTH = 16;
 
 // Ethernet interface configuration
+`ifdef KR260_RJ45
+parameter AXIS_ETH_DATA_WIDTH = 8;
+parameter AXIS_ETH_KEEP_WIDTH = AXIS_ETH_DATA_WIDTH/8;
+// SFP+の場合と同様のデータ幅を使用するために、AXIS_ETH_SYNC_DATA_WIDTHをSFP+と同じ64に設定
+parameter AXIS_ETH_SYNC_DATA_WIDTH = 64;
+`else
 parameter XGMII_DATA_WIDTH = 64;
 parameter XGMII_CTRL_WIDTH = XGMII_DATA_WIDTH/8;
 parameter AXIS_ETH_DATA_WIDTH = XGMII_DATA_WIDTH;
 parameter AXIS_ETH_KEEP_WIDTH = AXIS_ETH_DATA_WIDTH/8;
 parameter AXIS_ETH_SYNC_DATA_WIDTH = AXIS_ETH_DATA_WIDTH;
+`endif
 parameter AXIS_ETH_TX_USER_WIDTH = TX_TAG_WIDTH + 1;
 parameter AXIS_ETH_RX_USER_WIDTH = (PTP_TS_ENABLE ? PTP_TS_WIDTH : 0) + 1;
 
 // Clock and reset
 wire zynq_pl_clk;
 wire zynq_pl_reset;
-
-wire clk_156mhz_int;
-
-wire clk_125mhz_mmcm_out;
-
-// Internal 125 MHz clock
 wire clk_125mhz_int;
 wire rst_125mhz_int;
+wire ptp_clk;
+wire ptp_rst;
+wire ptp_sample_clk = clk_125mhz_int;
 
-wire mmcm_rst = zynq_pl_reset;
-wire mmcm_locked;
-wire mmcm_clkfb;
-
-// MMCM instance
-// 156.25 MHz in, 125 MHz out
-// PFD range: 10 MHz to 500 MHz
-// VCO range: 800 MHz to 1600 MHz
-// M = 8, D = 1 sets Fvco = 1250 MHz
-// Divide by 10 to get output frequency of 125 MHz
-MMCME4_BASE #(
-    .BANDWIDTH("OPTIMIZED"),
-    .CLKOUT0_DIVIDE_F(10),
-    .CLKOUT0_DUTY_CYCLE(0.5),
-    .CLKOUT0_PHASE(0),
-    .CLKOUT1_DIVIDE(1),
-    .CLKOUT1_DUTY_CYCLE(0.5),
-    .CLKOUT1_PHASE(0),
-    .CLKOUT2_DIVIDE(1),
-    .CLKOUT2_DUTY_CYCLE(0.5),
-    .CLKOUT2_PHASE(0),
-    .CLKOUT3_DIVIDE(1),
-    .CLKOUT3_DUTY_CYCLE(0.5),
-    .CLKOUT3_PHASE(0),
-    .CLKOUT4_DIVIDE(1),
-    .CLKOUT4_DUTY_CYCLE(0.5),
-    .CLKOUT4_PHASE(0),
-    .CLKOUT5_DIVIDE(1),
-    .CLKOUT5_DUTY_CYCLE(0.5),
-    .CLKOUT5_PHASE(0),
-    .CLKOUT6_DIVIDE(1),
-    .CLKOUT6_DUTY_CYCLE(0.5),
-    .CLKOUT6_PHASE(0),
-    .CLKFBOUT_MULT_F(8),
-    .CLKFBOUT_PHASE(0),
-    .DIVCLK_DIVIDE(1),
-    .REF_JITTER1(0.010),
-    .CLKIN1_PERIOD(6.4),
-    .STARTUP_WAIT("FALSE"),
-    .CLKOUT4_CASCADE("FALSE")
-)
-clk_mmcm_inst (
-    .CLKIN1(clk_156mhz_int),
-    .CLKFBIN(mmcm_clkfb),
-    .RST(mmcm_rst),
-    .PWRDWN(1'b0),
-    .CLKOUT0(clk_125mhz_mmcm_out),
-    .CLKOUT0B(),
-    .CLKOUT1(),
-    .CLKOUT1B(),
-    .CLKOUT2(),
-    .CLKOUT2B(),
-    .CLKOUT3(),
-    .CLKOUT3B(),
-    .CLKOUT4(),
-    .CLKOUT5(),
-    .CLKOUT6(),
-    .CLKFBOUT(mmcm_clkfb),
-    .CLKFBOUTB(),
-    .LOCKED(mmcm_locked)
+`ifdef KR260_RJ45
+rj45_clock rj45_clock_inst (
+    .clk_25mhz(clk_25mhz),
+    .rst(zynq_pl_reset),
+    .clk_125mhz(clk_125mhz_int),
+    .rst_125mhz(rst_125mhz_int),
+    .ptp_clk(ptp_clk),
+    .ptp_rst(ptp_rst)
 );
 
-BUFG
-clk_125mhz_bufg_inst (
-    .I(clk_125mhz_mmcm_out),
-    .O(clk_125mhz_int)
-);
+// DP83867IR datasheet Chapter 8
+localparam [4:0]
+    PHY_BMCR   = 5'h00,
+    PHY_ANAR   = 5'h04,
+    PHY_CFG1   = 5'h09,
+    PHY_REGCR  = 5'h0d,
+    PHY_ADDAR  = 5'h0e,
+    PHY_PHYSTS = 5'h11,
+    PHY_CFG2   = 5'h14;
 
-sync_reset #(
-    .N(4)
-)
-sync_reset_125mhz_inst (
+localparam [15:0]
+    PHY_CFG4      = 16'h0031,
+    PHY_RGMIICTL  = 16'h0032,
+    PHY_RGMIIDCTL = 16'h0086;
+
+// Datasheet Chapter 7.4.2
+localparam [15:0]
+    MMD_ADDR = 16'h001f,
+    MMD_DATA = 16'h401f;
+
+// FSM parameters
+// ポーリング処理を行うステート番号
+localparam MDIO_POLL = 19;
+// リセット解除からMDIO通信開始までのアイドルサイクル数(200ms)
+localparam MDIO_STARTUP_CYCLES = 25000000;
+// ポーリング間隔(10ms)
+localparam MDIO_POLL_CYCLES = 1250000;
+
+// FSM registers
+// 待ち時間を管理するカウンタ
+reg [24:0] mdio_delay_reg = MDIO_STARTUP_CYCLES;
+// FSMの状態を管理するレジスタ
+reg [4:0] mdio_state_reg = 0;
+// PHYのリセット状態を管理するレジスタ
+reg phy_reset_n_reg = 1'b0;
+// PHYのリンク状態を管理するレジスタ
+reg phy_link_up = 1'b0;
+
+// mdio_masterへの入力信号
+// 読み書きするmdioレジスタのアドレス
+reg [4:0] mdio_cmd_reg_addr = 0;
+// 書き込むデータ
+reg [15:0] mdio_cmd_data = 0;
+// mdioのopcode(10: read, 01: write)
+reg [1:0] mdio_cmd_opcode = 2'b01;
+// コマンドが有効かどうかを示すフラグ
+reg mdio_cmd_valid = 1'b0;
+
+// mdio_masterからの出力信号
+// mdio_masterがコマンドを受け付け可能かどうかを示すフラグ
+wire mdio_cmd_ready;
+// mdio_masterが返すデータ
+wire [15:0] mdio_data;
+// mdio_masterが返すデータが有効かどうかを示すフラグ
+wire mdio_data_valid;
+
+// mdio_masterからPHYへ送信するデータ
+wire mdio_o;
+// MDIO端子の三状態制御信号
+// 1: 出力無効（Hi-Z）、0: 出力有効（mdio_o）
+wire mdio_t;
+
+assign rgmii_reset_n = phy_reset_n_reg;
+assign rgmii_mdio = mdio_t ? 1'bz : mdio_o;
+
+// MDIOで読み込むtaskの定義
+task automatic mdio_read(input [4:0] addr);
+    begin
+        mdio_cmd_opcode <= 2'b10;
+        mdio_cmd_reg_addr <= addr;
+    end
+endtask
+
+// MDIOで書き込むtaskの定義
+task automatic mdio_write(input [4:0] addr, input [15:0] data);
+    begin
+        mdio_cmd_opcode <= 2'b01;
+        mdio_cmd_reg_addr <= addr;
+        mdio_cmd_data <= data;
+    end
+endtask
+
+always @(posedge clk_125mhz_int or posedge rst_125mhz_int) begin
+    if (rst_125mhz_int) begin
+        mdio_delay_reg <= MDIO_STARTUP_CYCLES;
+        mdio_state_reg <= 0;
+        mdio_cmd_reg_addr <= 0;
+        mdio_cmd_data <= 0;
+        mdio_cmd_opcode <= 2'b01;
+        mdio_cmd_valid <= 1'b0;
+        phy_reset_n_reg <= 1'b0;
+        phy_link_up <= 1'b0;
+    end else if (mdio_delay_reg != 0) begin
+        // 待ち時間が残っている場合はカウンタをデクリメント
+        mdio_delay_reg <= mdio_delay_reg - 1;
+        if (mdio_delay_reg == MDIO_STARTUP_CYCLES - 256 + 1)
+            // リセットを解除
+            phy_reset_n_reg <= 1'b1;
+    end else if (mdio_data_valid) begin
+        // データが有効な場合
+        // リンク状態のポーリングが実行中の時
+        if (mdio_state_reg == MDIO_POLL) begin
+            // PHYのリンク状態を更新(Datasheet Section 8.15)
+            phy_link_up <= (mdio_data & 16'hec00) == 16'hac00;
+            // 次のポーリングまでの待ち時間を設定
+            mdio_delay_reg <= MDIO_POLL_CYCLES;
+        end else if (mdio_data == 16'hffff) begin
+            // 初期化エラー時は再試行
+            mdio_state_reg <= 0;
+            mdio_delay_reg <= MDIO_POLL_CYCLES;
+        end
+    end else if (mdio_cmd_valid && mdio_cmd_ready) begin
+        mdio_cmd_valid <= 1'b0;
+        if (mdio_state_reg != MDIO_POLL)
+            mdio_state_reg <= mdio_state_reg + 1;
+    end else if (mdio_cmd_ready) begin
+        mdio_cmd_valid <= 1'b1;
+
+        case (mdio_state_reg)
+            // 速度最適化の無効化
+            0: mdio_read(PHY_CFG2);
+            1: mdio_write(PHY_CFG2, mdio_data & 16'hfcbf);
+
+            // 内部テストモードの解除
+            2: mdio_write(PHY_REGCR, MMD_ADDR);
+            3: mdio_write(PHY_ADDAR, PHY_CFG4);
+            4: mdio_write(PHY_REGCR, MMD_DATA);
+            5: mdio_read(PHY_ADDAR);
+            6: mdio_write(PHY_ADDAR, mdio_data & 16'hff7f);
+
+            // RGMIIの有効化
+            // RGMII遅延制御の有効化
+            7: mdio_write(PHY_REGCR, MMD_ADDR);
+            8: mdio_write(PHY_ADDAR, PHY_RGMIICTL);
+            9: mdio_write(PHY_REGCR, MMD_DATA);
+            10: mdio_read(PHY_ADDAR);
+            11: mdio_write(PHY_ADDAR, mdio_data | 16'h0083);
+
+            // RGMII遅延制御へのアクセス
+            // 送信クロック遅延: 2.00ns
+            // 受信クロック遅延: 1.25ns
+            12: mdio_write(PHY_REGCR, MMD_ADDR);
+            13: mdio_write(PHY_ADDAR, PHY_RGMIIDCTL);
+            14: mdio_write(PHY_REGCR, MMD_DATA);
+            15: mdio_write(PHY_ADDAR, 16'h0074);
+
+            // 10/100Mbpsに対応していないことを示す
+            16: mdio_write(PHY_ANAR, 16'h0001);
+            // 1000Base-T 全二重通信機能に対応していることを示す
+            17: mdio_write(PHY_CFG1, 16'h0200);
+            // オートネゴシエーション開始
+            18: mdio_write(PHY_BMCR, 16'h1340);
+
+            // PHYSTSレジスタの読み出し
+            MDIO_POLL: mdio_read(PHY_PHYSTS);
+        endcase
+    end
+end
+
+mdio_master
+mdio_master_inst (
     .clk(clk_125mhz_int),
-    .rst(~mmcm_locked),
-    .out(rst_125mhz_int)
+    .rst(rst_125mhz_int),
+    .cmd_phy_addr(5'd2),
+    .cmd_reg_addr(mdio_cmd_reg_addr),
+    .cmd_data(mdio_cmd_data),
+    .cmd_opcode(mdio_cmd_opcode),
+    .cmd_valid(mdio_cmd_valid),
+    .cmd_ready(mdio_cmd_ready),
+    .data_out(mdio_data),
+    .data_out_valid(mdio_data_valid),
+    .data_out_ready(1'b1),
+    .mdc_o(rgmii_mdc),
+    .mdio_i(rgmii_mdio),
+    .mdio_o(mdio_o),
+    .mdio_t(mdio_t),
+    .busy(),
+    .prescale(8'd24)
+);
+`else
+wire sfp_gtpowergood;
+wire sfp_mgt_refclk;
+wire sfp_rst;
+
+sfp_clock sfp_clock_inst (
+    .sfp_mgt_refclk_p(sfp_mgt_refclk_p),
+    .sfp_mgt_refclk_n(sfp_mgt_refclk_n),
+    .rst(zynq_pl_reset),
+    .sfp_gtpowergood(sfp_gtpowergood),
+    .clk_125mhz(clk_125mhz_int),
+    .rst_125mhz(rst_125mhz_int),
+    .ptp_clk(ptp_clk),
+    .ptp_rst(ptp_rst),
+    .sfp_mgt_refclk(sfp_mgt_refclk),
+    .sfp_rst(sfp_rst)
 );
 
 // GPIO
@@ -314,6 +482,7 @@ sync_signal_inst (
 
 assign sfp_i2c_scl = sfp_i2c_scl_t_reg ? 1'bz : sfp_i2c_scl_o_reg;
 assign sfp_i2c_sda = sfp_i2c_sda_t_reg ? 1'bz : sfp_i2c_sda_o_reg;
+`endif
 
 // Zynq AXI MM
 wire [IRQ_COUNT-1:0]                 irq;
@@ -502,6 +671,7 @@ zynq_ps zynq_ps_inst (
     .s_axi_dma_wvalid(axi_wvalid)
 );
 
+`ifndef KR260_RJ45
 // XGMII 10G PHY
 wire                         sfp_tx_clk_int;
 wire                         sfp_tx_rst_int;
@@ -526,42 +696,6 @@ wire        sfp_drp_rdy;
 
 wire sfp_rx_block_lock;
 wire sfp_rx_status;
-wire sfp_gtpowergood;
-
-wire sfp_mgt_refclk;
-wire sfp_mgt_refclk_int;
-wire sfp_mgt_refclk_bufg;
-
-assign clk_156mhz_int = sfp_mgt_refclk_bufg;
-
-IBUFDS_GTE4 ibufds_gte4_sfp_mgt_refclk_inst (
-    .I     (sfp_mgt_refclk_p),
-    .IB    (sfp_mgt_refclk_n),
-    .CEB   (1'b0),
-    .O     (sfp_mgt_refclk),
-    .ODIV2 (sfp_mgt_refclk_int)
-);
-
-BUFG_GT bufg_gt_sfp_mgt_refclk_inst (
-    .CE      (sfp_gtpowergood),
-    .CEMASK  (1'b1),
-    .CLR     (1'b0),
-    .CLRMASK (1'b1),
-    .DIV     (3'd0),
-    .I       (sfp_mgt_refclk_int),
-    .O       (sfp_mgt_refclk_bufg)
-);
-
-wire sfp_rst;
-
-sync_reset #(
-    .N(4)
-)
-sfp_sync_reset_inst (
-    .clk(sfp_mgt_refclk_bufg),
-    .rst(rst_125mhz_int),
-    .out(sfp_rst)
-);
 
 eth_xcvr_phy_10g_gty_quad_wrapper #(
     .COUNT(1),
@@ -633,16 +767,9 @@ sfp_phy_quad_inst (
     .phy_1_cfg_rx_prbs31_enable(sfp_cfg_rx_prbs31_enable_int)
 );
 
-wire ptp_clk;
-wire ptp_rst;
-wire ptp_sample_clk;
-
-assign ptp_clk = sfp_mgt_refclk_bufg;
-assign ptp_rst = sfp_rst;
-assign ptp_sample_clk = clk_125mhz_int;
-
 assign sfp_led[0] = sfp_rx_status;
 assign sfp_led[1] = 1'b0;
+`endif
 
 fpga_core #(
     // FW and board IDs
@@ -760,8 +887,10 @@ fpga_core #(
     .AXIL_APP_CTRL_STRB_WIDTH(AXIL_APP_CTRL_STRB_WIDTH),
 
     // Ethernet interface configuration
+`ifndef KR260_RJ45
     .XGMII_DATA_WIDTH(XGMII_DATA_WIDTH),
     .XGMII_CTRL_WIDTH(XGMII_CTRL_WIDTH),
+`endif
     .AXIS_ETH_DATA_WIDTH(AXIS_ETH_DATA_WIDTH),
     .AXIS_ETH_KEEP_WIDTH(AXIS_ETH_KEEP_WIDTH),
     .AXIS_ETH_SYNC_DATA_WIDTH(AXIS_ETH_SYNC_DATA_WIDTH),
@@ -891,6 +1020,20 @@ core_inst (
     .s_axil_app_ctrl_rvalid(axil_app_ctrl_rvalid),
     .s_axil_app_ctrl_rready(axil_app_ctrl_rready),
 
+`ifdef KR260_RJ45
+    /*
+     * Ethernet: RJ45
+     */
+    .clk_125mhz(clk_125mhz_int),
+    .rst_125mhz(rst_125mhz_int),
+    .phy_link_up(phy_link_up),
+    .rgmii_rx_clk(rgmii_rx_clk),
+    .rgmii_rxd(rgmii_rxd),
+    .rgmii_rx_ctl(rgmii_rx_ctl),
+    .rgmii_tx_clk(rgmii_tx_clk),
+    .rgmii_txd(rgmii_txd),
+    .rgmii_tx_ctl(rgmii_tx_ctl)
+`else
     /*
      * Ethernet: SFP+
      */
@@ -926,6 +1069,7 @@ core_inst (
     .sfp_drp_we(sfp_drp_we),
     .sfp_drp_do(sfp_drp_do),
     .sfp_drp_rdy(sfp_drp_rdy)
+`endif
 );
 
 endmodule

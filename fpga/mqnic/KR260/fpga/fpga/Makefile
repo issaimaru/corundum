@@ -6,10 +6,14 @@ FPGA_PART = xck26-sfvc784-2LV-c
 FPGA_TOP = fpga
 FPGA_ARCH = zynquplus
 
+# Ethernet port
+# sfp  = SFP+ Port
+# rj45 = RJ45 Port
+ETH_PORT ?= rj45
+
 # Files for synthesis
 SYN_FILES = rtl/fpga.v
 SYN_FILES += rtl/fpga_core.v
-SYN_FILES += rtl/sync_signal.v
 SYN_FILES += rtl/common/mqnic_core_axi.v
 SYN_FILES += rtl/common/mqnic_core.v
 SYN_FILES += rtl/common/mqnic_dram_if.v
@@ -28,7 +32,6 @@ SYN_FILES += rtl/common/mqnic_ptp.v
 SYN_FILES += rtl/common/mqnic_ptp_clock.v
 SYN_FILES += rtl/common/mqnic_ptp_perout.v
 SYN_FILES += rtl/common/mqnic_rb_clk_info.v
-SYN_FILES += rtl/common/mqnic_port_map_phy_xgmii.v
 SYN_FILES += rtl/common/cpl_write.v
 SYN_FILES += rtl/common/cpl_op_mux.v
 SYN_FILES += rtl/common/desc_fetch.v
@@ -43,9 +46,6 @@ SYN_FILES += rtl/common/rx_engine.v
 SYN_FILES += rtl/common/tx_checksum.v
 SYN_FILES += rtl/common/rx_hash.v
 SYN_FILES += rtl/common/rx_checksum.v
-SYN_FILES += rtl/common/rb_drp.v
-SYN_FILES += rtl/common/eth_xcvr_phy_10g_gty_wrapper.v
-SYN_FILES += rtl/common/eth_xcvr_phy_10g_gty_quad_wrapper.v
 SYN_FILES += rtl/common/stats_counter.v
 SYN_FILES += rtl/common/stats_collect.v
 SYN_FILES += rtl/common/stats_dma_if_axi.v
@@ -53,25 +53,10 @@ SYN_FILES += rtl/common/stats_dma_latency.v
 SYN_FILES += rtl/common/mqnic_tx_scheduler_block_rr.v
 SYN_FILES += rtl/common/tx_scheduler_rr.v
 SYN_FILES += rtl/common/tdma_scheduler.v
-SYN_FILES += rtl/common/tdma_ber.v
-SYN_FILES += rtl/common/tdma_ber_ch.v
-SYN_FILES += lib/eth/rtl/eth_mac_10g.v
-SYN_FILES += lib/eth/rtl/axis_xgmii_rx_64.v
-SYN_FILES += lib/eth/rtl/axis_xgmii_tx_64.v
 SYN_FILES += lib/eth/rtl/mac_ctrl_rx.v
 SYN_FILES += lib/eth/rtl/mac_ctrl_tx.v
 SYN_FILES += lib/eth/rtl/mac_pause_ctrl_rx.v
 SYN_FILES += lib/eth/rtl/mac_pause_ctrl_tx.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g_rx.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_if.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_frame_sync.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_ber_mon.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_watchdog.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g_tx.v
-SYN_FILES += lib/eth/rtl/eth_phy_10g_tx_if.v
-SYN_FILES += lib/eth/rtl/xgmii_baser_dec_64.v
-SYN_FILES += lib/eth/rtl/xgmii_baser_enc_64.v
 SYN_FILES += lib/eth/rtl/lfsr.v
 SYN_FILES += lib/eth/rtl/ptp_td_phc.v
 SYN_FILES += lib/eth/rtl/ptp_td_leaf.v
@@ -120,16 +105,62 @@ XDC_FILES += lib/eth/syn/vivado/ptp_td_leaf.tcl
 XDC_FILES += ../../../common/syn/vivado/mqnic_port.tcl
 XDC_FILES += ../../../common/syn/vivado/mqnic_ptp_clock.tcl
 XDC_FILES += ../../../common/syn/vivado/mqnic_rb_clk_info.tcl
+
+# IP
+IP_TCL_FILES = ip/zynq_ps.tcl
+
+# Configuration
+CONFIG_TCL_FILES = ./config.tcl
+
+# SFP+ or RJ45 port files
+ifeq ($(ETH_PORT),rj45)
+override DEFS += KR260_RJ45
+SYN_FILES += rtl/rj45_clock.v
+SYN_FILES += rtl/mdio_master.v
+SYN_FILES += lib/eth/rtl/eth_mac_1g_rgmii.v
+SYN_FILES += lib/eth/rtl/eth_mac_1g.v
+SYN_FILES += lib/eth/rtl/axis_gmii_rx.v
+SYN_FILES += lib/eth/rtl/axis_gmii_tx.v
+SYN_FILES += lib/eth/rtl/rgmii_phy_if.v
+SYN_FILES += lib/eth/rtl/ssio_ddr_in.v
+SYN_FILES += lib/eth/rtl/iddr.v
+SYN_FILES += lib/eth/rtl/oddr.v
+
+XDC_FILES := eth.xdc $(XDC_FILES)
+XDC_FILES += lib/eth/syn/vivado/eth_mac_1g_rgmii.tcl
+XDC_FILES += lib/eth/syn/vivado/rgmii_phy_if.tcl
+else ifeq ($(ETH_PORT),sfp)
+SYN_FILES += rtl/sfp_clock.v
+SYN_FILES += rtl/sync_signal.v
+SYN_FILES += rtl/common/mqnic_port_map_phy_xgmii.v
+SYN_FILES += rtl/common/rb_drp.v
+SYN_FILES += rtl/common/eth_xcvr_phy_10g_gty_wrapper.v
+SYN_FILES += rtl/common/eth_xcvr_phy_10g_gty_quad_wrapper.v
+SYN_FILES += rtl/common/tdma_ber.v
+SYN_FILES += rtl/common/tdma_ber_ch.v
+SYN_FILES += lib/eth/rtl/eth_mac_10g.v
+SYN_FILES += lib/eth/rtl/axis_xgmii_rx_64.v
+SYN_FILES += lib/eth/rtl/axis_xgmii_tx_64.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g_rx.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_if.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_frame_sync.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_ber_mon.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g_rx_watchdog.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g_tx.v
+SYN_FILES += lib/eth/rtl/eth_phy_10g_tx_if.v
+SYN_FILES += lib/eth/rtl/xgmii_baser_dec_64.v
+SYN_FILES += lib/eth/rtl/xgmii_baser_enc_64.v
+
+XDC_FILES := sfp.xdc $(XDC_FILES)
 XDC_FILES += ../../../common/syn/vivado/rb_drp.tcl
 XDC_FILES += ../../../common/syn/vivado/eth_xcvr_phy_10g_gty_wrapper.tcl
 XDC_FILES += ../../../common/syn/vivado/tdma_ber_ch.tcl
 
-# IP
-IP_TCL_FILES = ip/zynq_ps.tcl
 IP_TCL_FILES += ip/eth_xcvr_gth.tcl
-
-# Configuration
-CONFIG_TCL_FILES = ./config.tcl
+else
+$(error Invalid ETH_PORT '$(ETH_PORT)'. Choose sfp or rj45)
+endif
 
 include ../common/vivado.mk
 
