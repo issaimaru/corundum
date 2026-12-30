@@ -356,7 +356,6 @@ initial begin
         $error("Error: Max port count exceeded (instance %m)");
         $finish;
     end
-end
 
 `ifdef KR260_RJ45
     if (PTP_TS_ENABLE || PFC_ENABLE) begin
@@ -364,6 +363,7 @@ end
         $finish;
     end
 `endif
+end
 
 // AXI lite connections
 wire [AXIL_CSR_ADDR_WIDTH-1:0]   axil_csr_awaddr;
