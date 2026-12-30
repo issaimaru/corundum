@@ -585,10 +585,15 @@ always @* begin
     end
 end
 
+// fan control
+wire [2:0] ttc0_wave_o;
+assign fan_en = ttc0_wave_o[2];
+
 zynq_ps zynq_ps_inst (
     .pl_clk0(zynq_pl_clk),
     .pl_reset(zynq_pl_reset),
     .pl_ps_irq0(zynq_irq),
+    .ttc0_wave_o(ttc0_wave_o),
 
     .m_axil_ctrl_araddr(axil_ctrl_araddr),
     .m_axil_ctrl_arprot(axil_ctrl_arprot),

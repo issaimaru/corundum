@@ -119,6 +119,8 @@ set_property -dict [list \
     CONFIG.PSU__SWDT0__PERIPHERAL__ENABLE {1} \
     CONFIG.PSU__SWDT1__PERIPHERAL__ENABLE {1} \
     CONFIG.PSU__TTC0__PERIPHERAL__ENABLE {1} \
+    CONFIG.PSU__TTC0__WAVEOUT__ENABLE {1} \
+    CONFIG.PSU__TTC0__WAVEOUT__IO {EMIO} \
     CONFIG.PSU__IOU_SLCR__IOU_TTC_APB_CLK__TTC0_SEL {APB} \
     CONFIG.PSU__TTC1__PERIPHERAL__ENABLE {1} \
     CONFIG.PSU__IOU_SLCR__IOU_TTC_APB_CLK__TTC1_SEL {APB} \
@@ -297,6 +299,13 @@ make_bd_intf_pins_external $s_axi_dma_pin
 set_property name s_axi_dma [get_bd_intf_ports -of_objects [get_bd_intf_nets -of_objects $s_axi_dma_pin]]
 set s_axi_dma_port [get_bd_intf_ports -of_objects [get_bd_intf_nets -of_objects $s_axi_dma_pin]]
 lappend pl_clk0_busif $s_axi_dma_port
+
+# FAN control
+create_bd_port -dir O -from 2 -to 0 ttc0_wave_o
+
+connect_bd_net \
+    [get_bd_pins $zynq_ultra_ps/emio_ttc0_wave_o] \
+    [get_bd_ports ttc0_wave_o]
 
 # IRQ
 set pl_ps_irq0 [get_bd_pins $zynq_ultra_ps/pl_ps_irq0]
