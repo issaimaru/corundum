@@ -252,7 +252,7 @@ rj45_clock rj45_clock_inst (
     .ptp_rst(ptp_rst)
 );
 
-// DP83867IR datasheet Chapter 8
+// DP83867CS datasheet Chapter 8
 localparam [4:0]
     PHY_BMCR   = 5'h00,
     PHY_ANAR   = 5'h04,

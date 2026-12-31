@@ -9,7 +9,7 @@
 # 4. 『SOM240_1 コネクタのピン配置』からXDCファイルをダウンロードする（https://japan.xilinx.com/member/forms/download/design-license.html?cid=29e0261a-9532-4a47-bb06-38c83bbbb8c0&filename=xtp685-kria-k26-som-xdc.zip）
 # 5.  SOMのピンと，回路図のピンの対応関係を確認する
 
-# KR260はTIのDP83867というEthernet PHYコントローラを使用している
+# KR260はTIのDP83867CSというEthernet PHYコントローラを使用している
 
 # MDIO: MACからPHYのレジスタを読み書きするための制御線
 # MDC: MDIOの同期用クロック
