@@ -355,7 +355,7 @@ always @(posedge clk_125mhz_int or posedge rst_125mhz_int) begin
         // リンク状態のポーリングが実行中の時
         if (mdio_state_reg == MDIO_POLL) begin
             // PHYのリンク状態を更新(Datasheet Section 8.15)
-            phy_link_up <= (mdio_data & 16'hec00) == 16'hac00;
+            phy_link_up <= (mdio_data[15:14] != 2'b11) && mdio_data[13] && mdio_data[11] && mdio_data[10];
             // 次のポーリングまでの待ち時間を設定
             mdio_delay_reg <= MDIO_POLL_CYCLES;
         end else if (mdio_data == 16'hffff) begin
@@ -371,9 +371,9 @@ always @(posedge clk_125mhz_int or posedge rst_125mhz_int) begin
         mdio_cmd_valid <= 1'b1;
 
         case (mdio_state_reg)
-            // 速度最適化の無効化
+            // 速度最適化の有効化
             0: mdio_read(PHY_CFG2);
-            1: mdio_write(PHY_CFG2, mdio_data & 16'hfcbf);
+            1: mdio_write(PHY_CFG2, mdio_data | 16'h0340);
 
             // 内部テストモードの解除
             2: mdio_write(PHY_REGCR, MMD_ADDR);
@@ -398,8 +398,8 @@ always @(posedge clk_125mhz_int or posedge rst_125mhz_int) begin
             14: mdio_write(PHY_REGCR, MMD_DATA);
             15: mdio_write(PHY_ADDAR, 16'h0074);
 
-            // 10/100Mbpsに対応していないことを示す
-            16: mdio_write(PHY_ANAR, 16'h0001);
+            // 10/100Mbpsの全二重通信に対応していることを示す
+            16: mdio_write(PHY_ANAR, 16'h0141);
             // 1000Base-T 全二重通信機能に対応していることを示す
             17: mdio_write(PHY_CFG1, 16'h0200);
             // オートネゴシエーション開始
