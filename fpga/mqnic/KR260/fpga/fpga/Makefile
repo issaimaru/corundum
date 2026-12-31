@@ -126,7 +126,7 @@ SYN_FILES += lib/eth/rtl/ssio_ddr_in.v
 SYN_FILES += lib/eth/rtl/iddr.v
 SYN_FILES += lib/eth/rtl/oddr.v
 
-XDC_FILES := eth.xdc $(XDC_FILES)
+XDC_FILES := rj45.xdc $(XDC_FILES)
 XDC_FILES += lib/eth/syn/vivado/eth_mac_1g_rgmii.tcl
 XDC_FILES += lib/eth/syn/vivado/rgmii_phy_if.tcl
 else ifeq ($(ETH_PORT),sfp)
